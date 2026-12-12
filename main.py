@@ -3,7 +3,7 @@ from typing import List
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from llm_service import generate_weekly_plan, suggest_next_set
+from llm_service import generate_weekly_plan, polish_reason, recommend_next_set
 import models
 import schemas
 from database import engine, Base
@@ -31,7 +31,11 @@ def create_exercise(
     if existing:
         raise HTTPException(status_code=400, detail="Exercise already exists")
 
-    db_exercise = models.Exercise(name=exercise.name, day=exercise.day)
+    db_exercise = models.Exercise(
+        name=exercise.name,
+        day=exercise.day,
+        target_reps=exercise.target_reps,
+    )
     db.add(db_exercise)
     db.commit()
     db.refresh(db_exercise)
@@ -87,7 +91,6 @@ def suggest(exercise_id: int, db: Session = Depends(get_db)):
         .limit(10)
         .all()
     )
-
     if not entries:
         raise HTTPException(status_code=400, detail="No history for this exercise")
 
@@ -103,22 +106,20 @@ def suggest(exercise_id: int, db: Session = Depends(get_db)):
     ]
 
     profile = db.query(models.UserProfile).first()
-    profile_dict = None
-    if profile:
-        profile_dict = {
-            "goal": profile.goal,
-            "sex": profile.sex,
-            "height_cm": profile.height_cm,
-            "weight_kg": profile.weight_kg,
-            "age": profile.age,
-        }
+    goal = profile.goal if profile else None
+    profile_dict = (
+        {"goal": profile.goal, "sex": profile.sex, "height_cm": profile.height_cm,
+         "weight_kg": profile.weight_kg, "age": profile.age}
+        if profile else None
+    )
 
-    try:
-        suggestion = suggest_next_set(exercise.name, history, profile_dict)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"LLM error: {type(e).__name__}: {e}")
+    # 1. Детерминированное решение
+    base = recommend_next_set(history, exercise.target_reps, goal)
 
-    return {"exercise": exercise.name, "suggestion": suggestion}
+    # 2. LLM только для текста
+    base["reason"] = polish_reason(base, exercise.name, profile_dict)
+
+    return {"exercise": exercise.name, "suggestion": base}
 
 
 @app.get("/profile", response_model=schemas.UserProfileRead)

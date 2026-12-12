@@ -13,7 +13,7 @@ r = requests.get(f"{API_URL}/profile")
 if r.status_code == 200:
     profile = r.json()
 else:
-    profile = {"goal": "hypertrophy", "sex": "male", "height_cm": 180, "weight_kg": 80, "age": 25}
+    profile = {"goal": "hypertrophy", "sex": "male", "height_cm": 178, "weight_kg": 72, "age": 36}
 
 with st.form("profile_form"):
     goal = st.selectbox(
@@ -67,7 +67,11 @@ if "plan" in st.session_state:
             for e in day["exercises"]:
                 res = requests.post(
                     f"{API_URL}/exercises",
-                    json={"name": e["name"], "day": short_day},
+                    json={
+                        "name": e["name"],
+                        "day": short_day,
+                        "target_reps": e.get("reps"),  # "8-12"
+                    },
                 )
                 if res.status_code == 200:
                     added += 1
