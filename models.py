@@ -9,6 +9,7 @@ class Exercise(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, nullable=False, index=True)
+    day = Column(String, nullable=True) 
 
     entries = relationship("WorkoutEntry", back_populates="exercise")
 

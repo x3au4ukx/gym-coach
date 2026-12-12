@@ -7,7 +7,7 @@ st.set_page_config(page_title="Gym Coach", page_icon="🏋️")
 st.title("🏋️ Gym Coach")
 st.caption("LLM-ассистент для трекинга тренировок")
 
-st.header("0. Мой профиль")
+st.header("Мой профиль")
 
 r = requests.get(f"{API_URL}/profile")
 if r.status_code == 200:
@@ -45,6 +45,34 @@ with st.form("profile_form"):
         else:
             st.error(f"Ошибка: {r.json().get('detail', r.text)}")
 
+st.header("Недельная программа")
+if st.button("Сгенерировать программу"):
+    with st.spinner("LLM составляет план..."):
+        r = requests.get(f"{API_URL}/program")
+        if r.status_code == 200:
+            plan = r.json()["weekly_plan"]
+            st.session_state["plan"] = plan
+            for day in plan:
+                st.subheader(day["day"])
+                st.table([{"Упражнение": e["name"], "Подходы": e["sets"], "Повторения": e["reps"]} for e in day["exercises"]])
+        else:
+            st.error(r.json().get("detail", r.text))
+
+if "plan" in st.session_state:
+    if st.button("Добавить все упражнения в мой список"):
+        added = 0
+        for day in st.session_state["plan"]:
+            day_label = day["day"]
+            short_day = day_label.split("—")[-1].strip() if "—" in day_label else day_label
+            for e in day["exercises"]:
+                res = requests.post(
+                    f"{API_URL}/exercises",
+                    json={"name": e["name"], "day": short_day},
+                )
+                if res.status_code == 200:
+                    added += 1
+        st.success(f"Добавлено {added} упражнений")
+
 # --- Блок 1: добавить упражнение ---
 st.header("1. Упражнения")
 
@@ -62,11 +90,16 @@ r = requests.get(f"{API_URL}/exercises")
 if r.status_code == 200:
     exercises = r.json()
     if exercises:
-        st.write("Список упражнений:")
-        for ex in exercises:
-            st.write(f"- #{ex['id']} — {ex['name']}")
+        days_order = ["Push", "Pull", "Legs", None]
+        day_titles = {"Push": "День 1 — Push (грудь/плечи/трицепс)", "Pull": "День 2 — Pull (спина/бицепс)", "Legs": "День 3 — Legs (ноги/кор)", None: "Другие упражнения"}
+        for day_key in days_order:
+            group = [e for e in exercises if e.get("day") == day_key]
+            if group:
+                st.subheader(day_titles[day_key])
+                for ex in group:
+                    st.write(f"- #{ex['id']} — {ex['name']}")
     else:
-        st.info("Пока нет упражнений. Добавь первое выше.")
+        st.info("Пока нет упражнений.")
 
 # --- Блок 2: добавить подход ---
 st.header("2. Записать подход")
@@ -75,9 +108,14 @@ r = requests.get(f"{API_URL}/exercises")
 exercises = r.json() if r.status_code == 200 else []
 
 if exercises:
-    exercise_options = {f"#{e['id']} — {e['name']}": e["id"] for e in exercises}
-    selected = st.selectbox("Упражнение", list(exercise_options.keys()))
-    exercise_id = exercise_options[selected]
+    options = {}
+    for day_key in ["Push", "Pull", "Legs", None]:
+        group = [e for e in exercises if e.get("day") == day_key]
+        for e in group:
+            label = f"[{day_key or '—'}] #{e['id']} — {e['name']}"
+            options[label] = e["id"]
+    selected = st.selectbox("Упражнение", list(options.keys()))
+    exercise_id = options[selected]
 
     col1, col2, col3, col4 = st.columns(4)
     with col1:

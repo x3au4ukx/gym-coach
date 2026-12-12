@@ -3,7 +3,7 @@ from typing import List
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from llm_service import suggest_next_set
+from llm_service import generate_weekly_plan, suggest_next_set
 import models
 import schemas
 from database import engine, Base
@@ -31,7 +31,7 @@ def create_exercise(
     if existing:
         raise HTTPException(status_code=400, detail="Exercise already exists")
 
-    db_exercise = models.Exercise(name=exercise.name)
+    db_exercise = models.Exercise(name=exercise.name, day=exercise.day)
     db.add(db_exercise)
     db.commit()
     db.refresh(db_exercise)
@@ -143,3 +143,23 @@ def upsert_profile(
     db.commit()
     db.refresh(profile)
     return profile
+
+
+@app.get("/program")
+def get_program(db: Session = Depends(get_db)):
+    profile = db.query(models.UserProfile).first()
+    if not profile:
+        raise HTTPException(status_code=400, detail="Сначала заполните профиль")
+    profile_dict = {"goal": profile.goal, "sex": profile.sex, "height_cm": profile.height_cm, "weight_kg": profile.weight_kg, "age": profile.age}
+    try:
+        plan = generate_weekly_plan(profile_dict)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"LLM error: {e}")
+    if plan is None:
+        raise HTTPException(status_code=502, detail="LLM returned invalid JSON")
+    return plan
+
+
+@app.get("/exercises/by-day/{day}", response_model=List[schemas.ExerciseRead])
+def list_exercises_by_day(day: str, db: Session = Depends(get_db)):
+    return db.query(models.Exercise).filter(models.Exercise.day == day).all()

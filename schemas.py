@@ -6,11 +6,13 @@ from pydantic import BaseModel, Field
 
 class ExerciseCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
+    day: Optional[str] = None
 
 
 class ExerciseRead(BaseModel):
     id: int
     name: str
+    day: Optional[str] = None
 
     class Config:
         from_attributes = True

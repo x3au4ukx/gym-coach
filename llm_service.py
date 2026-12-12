@@ -101,3 +101,24 @@ def suggest_next_set(
         result["reps"] = last["reps"]
 
     return result
+
+
+def generate_weekly_plan(profile: dict) -> Optional[dict]:
+    goal_map = {
+        "strength": "сила", "hypertrophy": "гипертрофия",
+        "endurance": "выносливость", "fat_loss": "жиросжигание",
+    }
+    prompt = f"""Ты — персональный тренер. Составь недельную программу для новичка.
+Профиль: пол {profile.get('sex')}, рост {profile.get('height_cm')} см, вес {profile.get('weight_kg')} кг, возраст {profile.get('age')} лет, цель — {goal_map.get(profile.get('goal'), profile.get('goal'))}.
+Требования:
+- 3 тренировочных дня: День 1 — Push (грудь/плечи/трицепс), День 2 — Pull (спина/бицепс), День 3 — Legs (ноги/кор).
+- Каждый день 4 упражнения, для каждого: название, подходы (3), повторения (8-12).
+- Упражнения должны быть базовыми и доступными в обычном тренажёрном зале.
+- Ответь СТРОГО в JSON: {{"weekly_plan": [{{"day": "День 1 — Push", "exercises": [{{"name": "Жим лёжа", "sets": 3, "reps": "8-12"}}]}}]}}
+"""
+    response = client.chat.completions.create(
+        model=settings.polza_model,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.5,
+    )
+    return extract_json(response.choices[0].message.content)
