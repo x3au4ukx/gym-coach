@@ -43,29 +43,29 @@ def list_exercises(db: Session = Depends(get_db)):
     return db.query(models.Exercise).all()
 
 
-@app.post("/sets", response_model=schemas.WorkoutSetRead)
-def create_set(workout_set: schemas.WorkoutSetCreate, db: Session = Depends(get_db)):
+@app.post("/entries", response_model=schemas.WorkoutEntryRead)
+def create_entry(entry: schemas.WorkoutEntryCreate, db: Session = Depends(get_db)):
     exercise = (
         db.query(models.Exercise)
-        .filter(models.Exercise.id == workout_set.exercise_id)
+        .filter(models.Exercise.id == entry.exercise_id)
         .first()
     )
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")
 
-    db_set = models.WorkoutSet(**workout_set.model_dump())
-    db.add(db_set)
+    db_entry = models.WorkoutEntry(**entry.model_dump())
+    db.add(db_entry)
     db.commit()
-    db.refresh(db_set)
-    return db_set
+    db.refresh(db_entry)
+    return db_entry
 
 
-@app.get("/sets/{exercise_id}", response_model=List[schemas.WorkoutSetRead])
-def get_sets_for_exercise(exercise_id: int, db: Session = Depends(get_db)):
+@app.get("/entries/{exercise_id}", response_model=List[schemas.WorkoutEntryRead])
+def get_entries_for_exercise(exercise_id: int, db: Session = Depends(get_db)):
     return (
-        db.query(models.WorkoutSet)
-        .filter(models.WorkoutSet.exercise_id == exercise_id)
-        .order_by(models.WorkoutSet.date.desc())
+        db.query(models.WorkoutEntry)
+        .filter(models.WorkoutEntry.exercise_id == exercise_id)
+        .order_by(models.WorkoutEntry.date.desc())
         .all()
     )
 
@@ -80,29 +80,66 @@ def suggest(exercise_id: int, db: Session = Depends(get_db)):
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")
 
-    sets = (
-        db.query(models.WorkoutSet)
-        .filter(models.WorkoutSet.exercise_id == exercise_id)
-        .order_by(models.WorkoutSet.date.desc())
+    entries = (
+        db.query(models.WorkoutEntry)
+        .filter(models.WorkoutEntry.exercise_id == exercise_id)
+        .order_by(models.WorkoutEntry.date.desc())
         .limit(10)
         .all()
     )
 
-    if not sets:
+    if not entries:
         raise HTTPException(status_code=400, detail="No history for this exercise")
 
     history = [
         {
-            "date": s.date.isoformat(),
-            "weight": s.weight,
-            "reps": s.reps,
-            "feeling": s.feeling,
+            "date": e.date.isoformat(),
+            "weight": e.weight,
+            "reps": e.reps,
+            "sets_count": e.sets_count,
+            "feeling": e.feeling,
         }
-        for s in sets
+        for e in entries
     ]
 
-    suggestion = suggest_next_set(exercise.name, history)
-    if suggestion is None:
-        raise HTTPException(status_code=502, detail="LLM returned invalid JSON")
+    profile = db.query(models.UserProfile).first()
+    profile_dict = None
+    if profile:
+        profile_dict = {
+            "goal": profile.goal,
+            "sex": profile.sex,
+            "height_cm": profile.height_cm,
+            "weight_kg": profile.weight_kg,
+            "age": profile.age,
+        }
+
+    try:
+        suggestion = suggest_next_set(exercise.name, history, profile_dict)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"LLM error: {type(e).__name__}: {e}")
 
     return {"exercise": exercise.name, "suggestion": suggestion}
+
+
+@app.get("/profile", response_model=schemas.UserProfileRead)
+def get_profile(db: Session = Depends(get_db)):
+    profile = db.query(models.UserProfile).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not set")
+    return profile
+
+
+@app.put("/profile", response_model=schemas.UserProfileRead)
+def upsert_profile(
+    payload: schemas.UserProfileBase, db: Session = Depends(get_db)
+):
+    profile = db.query(models.UserProfile).first()
+    if not profile:
+        profile = models.UserProfile(**payload.model_dump())
+        db.add(profile)
+    else:
+        for key, value in payload.model_dump().items():
+            setattr(profile, key, value)
+    db.commit()
+    db.refresh(profile)
+    return profile

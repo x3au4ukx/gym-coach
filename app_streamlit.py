@@ -7,6 +7,44 @@ st.set_page_config(page_title="Gym Coach", page_icon="🏋️")
 st.title("🏋️ Gym Coach")
 st.caption("LLM-ассистент для трекинга тренировок")
 
+st.header("0. Мой профиль")
+
+r = requests.get(f"{API_URL}/profile")
+if r.status_code == 200:
+    profile = r.json()
+else:
+    profile = {"goal": "hypertrophy", "sex": "male", "height_cm": 180, "weight_kg": 80, "age": 25}
+
+with st.form("profile_form"):
+    goal = st.selectbox(
+        "Цель",
+        options=["strength", "hypertrophy", "endurance", "fat_loss"],
+        index=["strength", "hypertrophy", "endurance", "fat_loss"].index(profile["goal"]),
+        format_func=lambda x: {
+            "strength": "Сила",
+            "hypertrophy": "Гипертрофия (масса)",
+            "endurance": "Выносливость",
+            "fat_loss": "Жиросжигание",
+        }[x],
+    )
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        sex = st.selectbox("Пол", ["male", "female"], index=0 if profile["sex"] == "male" else 1, format_func=lambda x: "Мужской" if x == "male" else "Женский")
+    with col2:
+        height_cm = st.number_input("Рост, см", min_value=100, max_value=250, value=profile.get("height_cm") or 180)
+    with col3:
+        weight_kg = st.number_input("Вес, кг", min_value=30.0, max_value=300.0, value=float(profile.get("weight_kg") or 80.0))
+    with col4:
+        age = st.number_input("Возраст", min_value=10, max_value=100, value=profile.get("age") or 25)
+
+    if st.form_submit_button("Сохранить профиль"):
+        payload = {"goal": goal, "sex": sex, "height_cm": height_cm, "weight_kg": weight_kg, "age": age}
+        r = requests.put(f"{API_URL}/profile", json=payload)
+        if r.status_code == 200:
+            st.success("Профиль сохранён")
+        else:
+            st.error(f"Ошибка: {r.json().get('detail', r.text)}")
+
 # --- Блок 1: добавить упражнение ---
 st.header("1. Упражнения")
 
@@ -41,46 +79,51 @@ if exercises:
     selected = st.selectbox("Упражнение", list(exercise_options.keys()))
     exercise_id = exercise_options[selected]
 
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4 = st.columns(4)
     with col1:
         weight = st.number_input("Вес, кг", min_value=0.0, step=2.5, value=60.0)
     with col2:
         reps = st.number_input("Повторения", min_value=1, max_value=100, value=8)
     with col3:
+        sets_count = st.number_input("Подходов", min_value=1, max_value=20, value=3)
+    with col4:
         date = st.date_input("Дата")
 
-    feeling = st.text_input("Самочувствие (необязательно)", placeholder="нормально / тяжело / болит плечо")
+    feeling = st.text_input(
+        "Самочувствие (необязательно)", placeholder="нормально / тяжело / болит плечо"
+    )
 
-    if st.button("Сохранить подход"):
+    if st.button("Сохранить запись"):
         payload = {
             "exercise_id": exercise_id,
             "weight": weight,
             "reps": reps,
+            "sets_count": sets_count,
             "date": date.isoformat(),
             "feeling": feeling or None,
         }
-        r = requests.post(f"{API_URL}/sets", json=payload)
+        r = requests.post(f"{API_URL}/entries", json=payload)
         if r.status_code == 200:
-            st.success("Подход сохранён")
+            st.success("Запись сохранена")
         else:
             st.error(f"Ошибка: {r.json().get('detail', r.text)}")
 
-    # --- Блок 3: история и рекомендация ---
     st.header("3. История и рекомендация")
 
-    r = requests.get(f"{API_URL}/sets/{exercise_id}")
+    r = requests.get(f"{API_URL}/entries/{exercise_id}")
     if r.status_code == 200 and r.json():
-        sets = r.json()
-        st.write(f"Последние подходы ({len(sets)}):")
+        entries = r.json()
+        st.write(f"Последние записи ({len(entries)}):")
         st.table(
             [
                 {
-                    "Дата": s["date"],
-                    "Вес": s["weight"],
-                    "Повторения": s["reps"],
-                    "Самочувствие": s["feeling"] or "—",
+                    "Дата": e["date"],
+                    "Вес": e["weight"],
+                    "Повторения": e["reps"],
+                    "Подходов": e["sets_count"],
+                    "Самочувствие": e["feeling"] or "—",
                 }
-                for s in sets
+                for e in entries
             ]
         )
     else:

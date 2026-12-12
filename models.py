@@ -10,17 +10,29 @@ class Exercise(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, nullable=False, index=True)
 
-    sets = relationship("WorkoutSet", back_populates="exercise")
+    entries = relationship("WorkoutEntry", back_populates="exercise")
 
 
-class WorkoutSet(Base):
-    __tablename__ = "workout_sets"
+class WorkoutEntry(Base):
+    __tablename__ = "workout_entries"
 
     id = Column(Integer, primary_key=True, index=True)
     exercise_id = Column(Integer, ForeignKey("exercises.id"), nullable=False)
     weight = Column(Float, nullable=False)
     reps = Column(Integer, nullable=False)
+    sets_count = Column(Integer, nullable=False, default=1)
     date = Column(Date, nullable=False)
     feeling = Column(String, nullable=True)
 
-    exercise = relationship("Exercise", back_populates="sets")
+    exercise = relationship("Exercise", back_populates="entries")
+
+
+class UserProfile(Base):
+    __tablename__ = "user_profiles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    goal = Column(String, nullable=False, default="hypertrophy")
+    sex = Column(String, nullable=False, default="male")
+    height_cm = Column(Integer, nullable=True)
+    weight_kg = Column(Float, nullable=True)
+    age = Column(Integer, nullable=True)
