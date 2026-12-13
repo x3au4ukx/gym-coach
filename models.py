@@ -1,3 +1,5 @@
+"""SQLAlchemy-модели данных Gym Coach."""
+
 from sqlalchemy import Column, Integer, String, Float, Date, ForeignKey
 from sqlalchemy.orm import relationship
 
@@ -5,6 +7,8 @@ from database import Base
 
 
 class Exercise(Base):
+    """Упражнение и его целевые параметры."""
+
     __tablename__ = "exercises"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -16,6 +20,8 @@ class Exercise(Base):
 
 
 class WorkoutEntry(Base):
+    """Одна сохранённая тренировочная запись."""
+
     __tablename__ = "workout_entries"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -30,6 +36,8 @@ class WorkoutEntry(Base):
 
 
 class UserProfile(Base):
+    """Профиль пользователя для персонализации рекомендаций."""
+
     __tablename__ = "user_profiles"
 
     id = Column(Integer, primary_key=True, index=True)

@@ -1,3 +1,5 @@
+"""REST API для учёта тренировок и генерации рекомендаций Gym Coach."""
+
 from typing import List
 
 from fastapi import FastAPI, Depends, HTTPException
@@ -16,6 +18,8 @@ app = FastAPI(title="Gym Coach")
 
 @app.get("/")
 def read_root():
+    """Проверить, что API запущен."""
+
     return {"status": "ok", "message": "Gym Coach API is running"}
 
 
@@ -23,6 +27,8 @@ def read_root():
 def create_exercise(
     exercise: schemas.ExerciseCreate, db: Session = Depends(get_db)
 ):
+    """Создать упражнение, если его название ещё не используется."""
+
     existing = (
         db.query(models.Exercise)
         .filter(models.Exercise.name == exercise.name)
@@ -44,11 +50,15 @@ def create_exercise(
 
 @app.get("/exercises", response_model=List[schemas.ExerciseRead])
 def list_exercises(db: Session = Depends(get_db)):
+    """Вернуть все сохранённые упражнения."""
+
     return db.query(models.Exercise).all()
 
 
 @app.post("/entries", response_model=schemas.WorkoutEntryRead)
 def create_entry(entry: schemas.WorkoutEntryCreate, db: Session = Depends(get_db)):
+    """Сохранить тренировочную запись для существующего упражнения."""
+
     exercise = (
         db.query(models.Exercise)
         .filter(models.Exercise.id == entry.exercise_id)
@@ -66,6 +76,8 @@ def create_entry(entry: schemas.WorkoutEntryCreate, db: Session = Depends(get_db
 
 @app.get("/entries/{exercise_id}", response_model=List[schemas.WorkoutEntryRead])
 def get_entries_for_exercise(exercise_id: int, db: Session = Depends(get_db)):
+    """Вернуть историю упражнения, начиная с самой свежей записи."""
+
     return (
         db.query(models.WorkoutEntry)
         .filter(models.WorkoutEntry.exercise_id == exercise_id)
@@ -76,6 +88,8 @@ def get_entries_for_exercise(exercise_id: int, db: Session = Depends(get_db)):
 
 @app.get("/suggest/{exercise_id}")
 def suggest(exercise_id: int, db: Session = Depends(get_db)):
+    """Рассчитать и объяснить рекомендацию для следующего подхода."""
+
     exercise = (
         db.query(models.Exercise)
         .filter(models.Exercise.id == exercise_id)
@@ -124,6 +138,8 @@ def suggest(exercise_id: int, db: Session = Depends(get_db)):
 
 @app.get("/profile", response_model=schemas.UserProfileRead)
 def get_profile(db: Session = Depends(get_db)):
+    """Вернуть текущий профиль пользователя."""
+
     profile = db.query(models.UserProfile).first()
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not set")
@@ -134,6 +150,8 @@ def get_profile(db: Session = Depends(get_db)):
 def upsert_profile(
     payload: schemas.UserProfileBase, db: Session = Depends(get_db)
 ):
+    """Создать профиль или обновить существующий."""
+
     profile = db.query(models.UserProfile).first()
     if not profile:
         profile = models.UserProfile(**payload.model_dump())
@@ -148,6 +166,8 @@ def upsert_profile(
 
 @app.get("/program")
 def get_program(db: Session = Depends(get_db)):
+    """Сгенерировать недельную программу на основе профиля."""
+
     profile = db.query(models.UserProfile).first()
     if not profile:
         raise HTTPException(status_code=400, detail="Сначала заполните профиль")
@@ -163,4 +183,6 @@ def get_program(db: Session = Depends(get_db)):
 
 @app.get("/exercises/by-day/{day}", response_model=List[schemas.ExerciseRead])
 def list_exercises_by_day(day: str, db: Session = Depends(get_db)):
+    """Вернуть упражнения, назначенные указанному тренировочному дню."""
+
     return db.query(models.Exercise).filter(models.Exercise.day == day).all()

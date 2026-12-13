@@ -1,3 +1,5 @@
+"""Расчёт прогрессии и интеграция с LLM для текстовых рекомендаций."""
+
 import json
 import re
 from typing import Optional
@@ -13,7 +15,14 @@ client = OpenAI(
 
 
 def extract_json(text: str) -> Optional[dict]:
-    """Достаёт первый JSON-объект из текста, даже если вокруг есть мусор."""
+    """Извлечь первый JSON-объект из ответа модели.
+
+    Args:
+        text: Текст ответа, который может содержать Markdown или другие символы.
+
+    Returns:
+        Распарсенный словарь или ``None``, если JSON найти не удалось.
+    """
     try:
         return json.loads(text)
     except json.JSONDecodeError:
@@ -37,7 +46,7 @@ def extract_json(text: str) -> Optional[dict]:
 
 
 def _parse_target_reps(target: str | None) -> tuple[int, int] | None:
-    """Парсит '8-12' в (8, 12). Если формат не распознан — None."""
+    """Разобрать диапазон повторений в пару нижней и верхней границы."""
     if not target:
         return None
     match = re.match(r"^\s*(\d+)\s*[-–]\s*(\d+)\s*$", target)
@@ -51,9 +60,14 @@ def _parse_target_reps(target: str | None) -> tuple[int, int] | None:
 
 
 def _can_increase_weight(history: list[dict], target_reps: str | None) -> tuple[bool, str]:
-    """Решает, можно ли увеличивать вес, на основе последней записи и целевых повторений.
+    """Определить возможность увеличения веса по последней тренировке.
 
-    Возвращает (можно_ли, причина).
+    Args:
+        history: История упражнений, отсортированная от новой к старой.
+        target_reps: Целевой диапазон повторений.
+
+    Returns:
+        Кортеж из флага возможности прогрессии и объяснения решения.
     """
     if not history:
         return False, "нет истории"
@@ -81,9 +95,18 @@ def recommend_next_set(
     target_reps: str | None,
     goal: str | None = None,
 ) -> dict:
-    """Детерминированная рекомендация без LLM.
+    """Рассчитать следующую нагрузку без обращения к LLM.
 
-    Возвращает: {"weight": float, "reps": int, "decision": str, "reason": str}
+    Args:
+        history: История упражнений, отсортированная от новой к старой.
+        target_reps: Целевой диапазон повторений.
+        goal: Цель пользователя, влияющая на шаг увеличения веса.
+
+    Returns:
+        Словарь с весом, повторениями, типом решения и объяснением.
+
+    Raises:
+        ValueError: Если история тренировок пуста.
     """
     if not history:
         raise ValueError("no history")
@@ -147,7 +170,16 @@ def recommend_next_set(
 def polish_reason(
     base: dict, exercise_name: str, profile: dict | None = None
 ) -> str:
-    """Просит LLM переписать reason красивее. При ошибке возвращает base['reason']."""
+    """Улучшить текст объяснения через LLM с безопасным откатом.
+
+    Args:
+        base: Результат детерминированного расчёта прогрессии.
+        exercise_name: Название упражнения.
+        profile: Профиль пользователя для контекстного текста.
+
+    Returns:
+        Отредактированное объяснение либо исходный текст при ошибке LLM.
+    """
     profile_block = ""
     if profile:
         profile_block = f"Цель пользователя: {profile.get('goal')}. "
@@ -173,6 +205,15 @@ def polish_reason(
 
 
 def generate_weekly_plan(profile: dict) -> Optional[dict]:
+    """Сгенерировать трёхдневную недельную программу через LLM.
+
+    Args:
+        profile: Данные пользователя для персонализации программы.
+
+    Returns:
+        Словарь с ключом ``weekly_plan`` либо ``None`` при некорректном JSON.
+    """
+
     goal_map = {
         "strength": "сила", "hypertrophy": "гипертрофия",
         "endurance": "выносливость", "fat_loss": "жиросжигание",

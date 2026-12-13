@@ -1,3 +1,5 @@
+"""Streamlit-интерфейс для REST API Gym Coach."""
+
 import os
 
 import streamlit as st

@@ -1,3 +1,5 @@
+"""Ручной пример запроса к локальной модели Ollama."""
+
 from ollama import chat
 
 response = chat(
