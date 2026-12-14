@@ -1,5 +1,7 @@
 # Gym Coach
 
+![Status](https://img.shields.io/badge/status-in%20development-orange)
+
 Gym Coach — веб-приложение для ведения тренировочного журнала и получения
 персональных рекомендаций. FastAPI хранит данные в SQLite, Streamlit
 предоставляет интерфейс пользователя, а Polza AI формирует недельную программу
